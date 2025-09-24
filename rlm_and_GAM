@@ -1,0 +1,71 @@
+library(ggplot2)
+library(dplyr)
+library(knitr)
+library(MASS) 
+library(mgcv) 
+
+pitcher_data <- read.csv("Extension_Dataset")
+
+clean_data <- pitcher_data %>%
+  mutate(Extension = as.numeric(Extension),
+         OPS = as.numeric(OPS)) %>%
+  filter(!is.na(Extension), !is.na(OPS))
+
+cat("Rows after cleaning:", nrow(clean_data), "\n")
+
+extension_seq <- seq(floor(min(clean_data$Extension, na.rm = TRUE)),
+                     ceiling(max(clean_data$Extension, na.rm = TRUE)),
+                     by = 0.1)
+grid <- data.frame(Extension = extension_seq)
+
+summarize_preds <- function(preds_df) {
+  preds_df <- preds_df %>% arrange(Extension)
+  preds_df <- preds_df %>%
+    mutate(delta_0.1ft = c(NA, diff(predicted)),
+           delta_per_inch = delta_0.1ft / 1.2) # 0.1 ft ≈ 1.2 inches
+  avg_delta_0.1ft <- mean(preds_df$delta_0.1ft, na.rm = TRUE)
+  avg_delta_inch  <- mean(preds_df$delta_per_inch, na.rm = TRUE)
+  list(table = preds_df,
+       avg_delta_0.1ft = avg_delta_0.1ft,
+       avg_delta_inch = avg_delta_inch)
+}
+
+rmod <- rlm(OPS ~ Extension, data = clean_data)
+rlm_preds <- data.frame(Extension = grid$Extension,
+                        predicted = predict(rmod, newdata = grid))
+res_rlm <- summarize_preds(rlm_preds)
+
+gam_mod <- gam(OPS ~ s(Extension), data = clean_data)
+gam_preds <- data.frame(Extension = grid$Extension,
+                        predicted = predict(gam_mod, newdata = grid))
+res_gam <- summarize_preds(gam_preds)
+
+compare_summary <- data.frame(
+  model = c("Robust Linear", "Quantile (Median)", "GAM", "LOESS", "Random Forest"),
+  avg_delta_0.1ft = c(res_rlm$avg_delta_0.1ft, res_rq$avg_delta_0.1ft,
+                      res_gam$avg_delta_0.1ft, res_loess$avg_delta_0.1ft,
+                      res_rf$avg_delta_0.1ft),
+  avg_delta_per_inch = c(res_rlm$avg_delta_inch, res_rq$avg_delta_inch,
+                         res_gam$avg_delta_inch, res_loess$avg_delta_inch,
+                         res_rf$avg_delta_inch)
+)
+
+cat("\n--- Robust Linear Regression Grid ---\n")
+kable(head(res_rlm$table, 20), digits = 5)
+
+cat("\n--- GAM Grid ---\n")
+kable(head(res_gam$table, 40), digits = 5)
+
+plot_df <- grid %>%
+  transmute(Extension,
+            rlm = res_rlm$table$predicted,
+            gam = res_gam$table$predicted) %>%
+  tidyr::pivot_longer(-Extension, names_to = "model", values_to = "predicted")
+
+ggplot(plot_df, aes(x = Extension, y = predicted, color = model)) +
+  geom_line(size = 1) +
+  labs(title = "OPS vs Extension (Model Comparison)",
+       x = "Extension (ft)",
+       y = "Predicted OPS") +
+  #coord_cartesian(xlim = c(5, 7), ylim = c(0.7, 0.9)) +
+  theme_minimal()
