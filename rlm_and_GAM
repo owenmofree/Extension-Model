@@ -41,13 +41,11 @@ gam_preds <- data.frame(Extension = grid$Extension,
 res_gam <- summarize_preds(gam_preds)
 
 compare_summary <- data.frame(
-  model = c("Robust Linear", "Quantile (Median)", "GAM", "LOESS", "Random Forest"),
-  avg_delta_0.1ft = c(res_rlm$avg_delta_0.1ft, res_rq$avg_delta_0.1ft,
-                      res_gam$avg_delta_0.1ft, res_loess$avg_delta_0.1ft,
-                      res_rf$avg_delta_0.1ft),
-  avg_delta_per_inch = c(res_rlm$avg_delta_inch, res_rq$avg_delta_inch,
-                         res_gam$avg_delta_inch, res_loess$avg_delta_inch,
-                         res_rf$avg_delta_inch)
+  model = c("Robust Linear", "GAM"),
+  avg_delta_0.1ft = c(res_rlm$avg_delta_0.1ft,
+                      res_gam$avg_delta_0.1ft)
+  avg_delta_per_inch = c(res_rlm$avg_delta_inch, 
+                         res_gam$avg_delta_inch)
 )
 
 cat("\n--- Robust Linear Regression Grid ---\n")
